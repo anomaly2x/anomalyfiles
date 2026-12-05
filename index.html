@@ -833,23 +833,19 @@ function beginCases() {
     return;
   }
 
-  catIndex = 0;
-  level = 0;
-  introStory();
+ catIndex = 0;
+level = 0;
+introStory();
 }
 
 function current() {
   const categoryName = selected[catIndex];
   return categories[categoryName];
 }
-}
+
 function header() {
   return `
     <div class="progress">
-      ${[0, 1, 2, 3].map(n => `
-        <span class="${n <= level ? 'active' : ''}"></span>
-      `).join('')}
-    </div>
 
     <div class="eyebrow">
       ${current().name} · ${['Knowledge', 'Evidence', 'Visual identification', 'Final reports'][level]}
