@@ -495,7 +495,6 @@ button {
     padding-top: 35px;
   }
 }
-/* VISUAL REFRESH: crimson, parchment and warm brown */
 :root {
   --ink: #4a302b;
   --wine: #651c2b;
@@ -687,7 +686,6 @@ body {
 .status {
   color: #815346;
 }
-/* Extra dossier details and gentle movement */
 .panel {
   overflow: hidden;
 }
@@ -757,8 +755,21 @@ body {
 </div>
 </div>
 <script>
-// Game content is kept separate from the functions that display it.
 const app = document.getElementById("app");
+const modal = document.getElementById("modal");
+const modalContent = document.getElementById("modalContent");
+
+const game = {
+    selectedCases: [],
+    caseIndex: 0,
+    stage: 0,
+    questionIndex: 0,
+    attempts: 0,
+    clueFound: false,
+    postIndex: 0,
+    posts: []
+};
+
 const categories = {
     kpop: {
         name: "K-pop",
@@ -946,284 +957,621 @@ const categories = {
         ]
     }
 };
-let selected = [], catIndex = 0, level = 0, qIndex = 0, attempts = 0, evidenceFound = false, storyIndex = 0, storyStage = 0;
-// Shared page wrapper used by each screen in the game.
-function shell(content) {
+
+function currentCase() {
+    return categories[game.selectedCases[game.caseIndex]];
+}
+
+function showScreen(content) {
     app.innerHTML = `<div class="panel">${content}</div>`;
 }
-function btn(text, fn, cls = "") {
-    return `<button class="btn ${cls}" onclick="${fn}">${text}</button>`;
+
+function button(label, action, extraClass = "") {
+    return `<button class="btn ${extraClass}" onclick="${action}">${label}</button>`;
 }
-// Opening screen and assignment flow.
-function intro() {
-    shell(`<div class="center"><div class="eyebrow">Incoming assignment · classified</div><h2 class="title">Your boss requested you for an important job.. accept?</h2><p class="bodycopy">A new case has been opened under your clearance.</p><div class="actions">${btn("Yes", "acceptJob()")}${btn("No", "declineJob()", "secondary")}</div><div id="status" class="status"></div></div>`);
+
+function progressHeader() {
+    const stages = ["Knowledge", "Evidence", "Visual identification", "Final reports"];
+    const progress = stages.map((_, index) =>
+        `<span class="${index <= game.stage ? "active" : ""}"></span>`
+    ).join("");
+
+    return `
+        <div class="progress">${progress}</div>
+        <div class="eyebrow">${currentCase().name} · ${stages[game.stage]}</div>
+    `;
 }
+
+function startGame() {
+    showScreen(`
+        <div class="center">
+            <div class="eyebrow">Incoming assignment · classified</div>
+            <h2 class="title">Your boss requested you for an important job.. accept?</h2>
+            <p class="bodycopy">A new case has been opened under your clearance.</p>
+            <div class="actions">
+                ${button("Yes", "acceptJob()")}
+                ${button("No", "declineJob()", "secondary")}
+            </div>
+            <div id="status" class="status"></div>
+        </div>
+    `);
+}
+
 function declineJob() {
-    document.getElementById("status").textContent = "ERROR 04: refusal not recognized. assignment accepted.";
+    document.getElementById("status").textContent =
+        "ERROR 04: refusal not recognized. assignment accepted.";
     setTimeout(acceptJob, 1100);
 }
+
 function acceptJob() {
-    shell(`<div class="dialogue"><div class="eyebrow">Incoming transmission · your boss</div><div class="line"><span class="speaker">BOSS</span>Detective i knew i could trust you! I have a job for you and the pay is pretty good!!</div><div class="line"><span class="speaker">BOSS</span>How much you ask ?</div><div class="line"><span class="speaker">BOSS</span>3 points!!</div><div class="line"><span class="speaker">BOSS</span>Yup yup i know but please do your best before we lose to the anomalies</div><div class="actions">${btn("Continue", "chooseCategories()")}</div></div>`);
+    showScreen(`
+        <div class="dialogue">
+            <div class="eyebrow">Incoming transmission · your boss</div>
+            <div class="line"><span class="speaker">BOSS</span>Detective i knew i could trust you! I have a job for you and the pay is pretty good!!</div>
+            <div class="line"><span class="speaker">BOSS</span>How much you ask ?</div>
+            <div class="line"><span class="speaker">BOSS</span>3 points!!</div>
+            <div class="line"><span class="speaker">BOSS</span>Yup yup i know but please do your best before we lose to the anomalies</div>
+            <div class="actions">${button("Continue", "chooseCategories()")}</div>
+        </div>
+    `);
 }
+
 function chooseCategories() {
-    shell(`<div class="center"><div class="eyebrow">Case assignment</div><h2 class="title">Choose your investigation</h2><p class="bodycopy">You may investigate one file or several. Each category is a separate case.</p><div class="category-grid">${Object.entries(categories).map(([k, c]) => `<button class="category" id="cat-${k}" onclick="toggleCat('${k}')"><strong>${c.name}</strong><small>SELECT CASE</small></button>`).join("")}</div><div class="actions">${btn("Begin investigation", "beginCases()")}</div><div id="status" class="status"></div></div>`);
+    const choices = Object.entries(categories).map(([key, item]) => `
+        <button class="category ${game.selectedCases.includes(key) ? "selected" : ""}"
+                id="cat-${key}" onclick="toggleCategory('${key}')">
+            <strong>${item.name}</strong>
+            <small>SELECT CASE</small>
+        </button>
+    `).join("");
+
+    showScreen(`
+        <div class="center">
+            <div class="eyebrow">Case assignment</div>
+            <h2 class="title">Choose your investigation</h2>
+            <p class="bodycopy">You may investigate one file or several. Each category is a separate case.</p>
+            <div class="category-grid">${choices}</div>
+            <div class="actions">${button("Begin investigation", "beginCases()")}</div>
+            <div id="status" class="status"></div>
+        </div>
+    `);
 }
-function toggleCat(k) {
-    if (selected.includes(k))
-        selected = selected.filter(x => x !== k);
-    else
-        selected.push(k);
-    document.getElementById("cat-" + k).classList.toggle("selected");
+
+function toggleCategory(key) {
+    const chosen = game.selectedCases;
+    const index = chosen.indexOf(key);
+
+    if (index === -1) {
+        chosen.push(key);
+    } else {
+        chosen.splice(index, 1);
+    }
+
+    document.getElementById(`cat-${key}`).classList.toggle("selected");
 }
+
 function beginCases() {
-    if (!selected.length) {
+    if (!game.selectedCases.length) {
         document.getElementById("status").textContent = "Select at least one case file.";
         return;
     }
-    catIndex = 0;
-    level = 0;
-    introStory();
+
+    game.caseIndex = 0;
+    game.stage = 0;
+    game.questionIndex = 0;
+    game.attempts = 0;
+    game.clueFound = false;
+    showCaseIntro();
 }
-function current() {
-    return categories[selected[catIndex]];
+
+function showCaseIntro() {
+    const opening = game.selectedCases[game.caseIndex] === "anime"
+        ? "You’ve noticed something strange in a few anime you’ve watched lately."
+        : "You’ve noticed something strange in the industry lately.";
+
+    showScreen(`
+        <div class="dialogue">
+            ${progressHeader()}
+            <h2 class="title">The case begins</h2>
+            <p class="bodycopy">${opening} At first, you thought you could ignore it, but it kept getting worse. It even got to the point where your boss instructed you to work on the case immediately. You realized that the clones seem to be spreading and are trying to take over, and it’s up to you to stop them. But how? How could you possibly stop these anomalies from taking over everything???!!</p>
+            <div class="rule"></div>
+            <div class="line"><span class="speaker">YOU · PHONE CALL</span>hello?? Yes boss, I'm on the case right now.</div>
+            <div class="line"><span class="speaker">BOSS · PHONE CALL</span>i know you are detective, but I found a way for you to save all the originals. I will send it over immediately.</div>
+            <div class="actions">${button("Open message", "openMessage()")}</div>
+        </div>
+    `);
 }
-function header() {
-    return `<div class="progress">${[0, 1, 2, 3].map(n => `<span class="${n <= level ? "active" : ""}"></span>`).join("")}</div><div class="eyebrow">${current().name} · ${["Knowledge", "Evidence", "Visual identification", "Final reports"][level]}</div>`;
+
+function openMessage() {
+    showScreen(`
+        <div class="dialogue">
+            ${progressHeader()}
+            <div class="eyebrow">New message · boss</div>
+            <button class="casefile" onclick="openCurrentStage()">
+                <small>INCOMING MESSAGE · TAP TO OPEN</small>
+                <strong>Evidence for ${currentCase().name}</strong>
+                <span class="mono">A secure link has been attached ↗</span>
+            </button>
+        </div>
+    `);
 }
-function introStory() {
-    const c = current();
-    const opening = selected[catIndex] === "anime" ? "You\u2019ve noticed something strange in a few anime you\u2019ve watched lately." : "You\u2019ve noticed something strange in the industry lately.";
-    shell(`<div class="dialogue">${header()}<h2 class="title">The case begins</h2><p class="bodycopy">${opening} At first, you thought you could ignore it, but it kept getting worse. It even got to the point where your boss instructed you to work on the case immediately. You realized that the clones seem to be spreading and are trying to take over, and it’s up to you to stop them. But how? How could you possibly stop these anomalies from taking over everything???!!</p><div class="rule"></div><div class="line"><span class="speaker">YOU · PHONE CALL</span>hello?? Yes boss, I'm on the case right now.</div><div class="line"><span class="speaker">BOSS · PHONE CALL</span>i know you are detective, but I found a way for you to save all the originals. I will send it over immediately.</div><div class="actions">${btn("Open message", "messageLink()")}</div></div>`);
-}
-function messageLink() {
-    shell(`<div class="dialogue">${header()}<div class="eyebrow">New message · boss</div><button class="casefile" onclick="startLevel()"><small>INCOMING MESSAGE · TAP TO OPEN</small><strong>Evidence for ${current().name}</strong><span class="mono">A secure link has been attached ↗</span></button></div>`);
-}
-function startLevel() {
-    if (level === 0)
-        renderQuiz();
-    if (level === 1)
-        renderEvidence();
-    if (level === 2)
-        renderPhoto();
-    if (level === 3) {
-        storyIndex = 0;
-        renderStory();
+
+function openCurrentStage() {
+    switch (game.stage) {
+        case 0:
+            showQuiz();
+            break;
+        case 1:
+            showEvidence();
+            break;
+        case 2:
+            showPhotoQuestion();
+            break;
+        case 3:
+            game.postIndex = 0;
+            game.posts = [...currentCase().levels[3].posts];
+            showSocialFeed();
+            break;
     }
 }
-// Knowledge check. Each category supplies its own questions and answers.
-function renderQuiz() {
-    const q = current().levels[0].questions[qIndex];
-    let prompt = q[0], opts = q[1];
-    shell(`<div>${header()}<h2 class="title">${qIndex + 1}. ${prompt}</h2>${qIndex === 0 ? "<p class=\"hint\">Be careful. they know when you get something wrong.</p>" : ""}${opts ? `<div class="choices">${opts.map((o, i) => `<button class="choice" onclick="quizAnswer(${i})">${String.fromCharCode(65 + i)}. ${o}</button>`).join("")}</div>` : `<input id="answer" class="field" placeholder="Type your answer" autocomplete="off"><div class="actions">${btn("Submit", "mascotAnswer()")}</div>`}<div id="status" class="status"></div></div>`);
+
+function showQuiz() {
+    const question = currentCase().levels[0].questions[game.questionIndex];
+    const [prompt, options] = question;
+
+    const answers = options
+        ? `<div class="choices">${options.map((option, index) => `
+            <button class="choice" onclick="checkQuizAnswer(${index})">
+                ${String.fromCharCode(65 + index)}. ${option}
+            </button>
+        `).join("")}</div>`
+        : `<input id="answer" class="field" placeholder="Type your answer" autocomplete="off">
+           <div class="actions">${button("Submit", "submitMascotAnswer()")}</div>`;
+
+    showScreen(`
+        <div>
+            ${progressHeader()}
+            <h2 class="title">${game.questionIndex + 1}. ${prompt}</h2>
+            ${game.questionIndex === 0 ? '<p class="hint">Be careful. they know when you get something wrong.</p>' : ""}
+            ${answers}
+            <div id="status" class="status"></div>
+        </div>
+    `);
 }
-function quizAnswer(i) {
-    let q = current().levels[0].questions[qIndex];
-    if (i === q[2])
-        nextQuiz();
-    else
-        wrongGlitch("That answer was not accepted. The signal is unstable.");
+
+function checkQuizAnswer(index) {
+    const answer = currentCase().levels[0].questions[game.questionIndex][2];
+
+    if (index === answer) {
+        nextQuizQuestion();
+    } else {
+        showGlitch("That answer was not accepted. The signal is unstable.");
+    }
 }
-function mascotAnswer() {
-    let v = document.getElementById("answer").value.trim().toLowerCase();
-    if (!v || ["n/a", "idk", "i dont know", "i don't know"].includes(v)) {
-        wrongGlitch("The archive rejected that response.");
+
+function submitMascotAnswer() {
+    const answer = document.getElementById("answer").value.trim().toLowerCase();
+
+    if (!answer || ["n/a", "idk", "i dont know", "i don't know"].includes(answer)) {
+        showGlitch("The archive rejected that response.");
         return;
     }
-    nextQuiz();
+
+    nextQuizQuestion();
 }
-function nextQuiz() {
-    qIndex++;
-    if (qIndex >= current().levels[0].questions.length) {
-        qIndex = 0;
-        level = 1;
-        messageAfterLevel("Knowledge file complete. A new evidence file has arrived.");
+
+function nextQuizQuestion() {
+    game.questionIndex++;
+
+    if (game.questionIndex < currentCase().levels[0].questions.length) {
+        showQuiz();
+        return;
     }
-    else
-        renderQuiz();
+
+    game.questionIndex = 0;
+    game.stage = 1;
+    showStageMessage("Knowledge file complete. A new evidence file has arrived.");
 }
-function wrongGlitch(msg) {
-    let p = document.querySelector(".panel");
-    p.classList.add("glitch");
-    let s = document.getElementById("status");
-    if (s)
-        s.innerHTML = `<span class="glitchtext">ERROR · SIGNAL DISTORTION</span><br>${msg}<br><span class="glitchtext">THANK YOU · HELP ME · THANK YOU · HELP ME</span>`;
-    setTimeout(() => p.classList.remove("glitch"), 1500);
+
+function showGlitch(message) {
+    const panel = document.querySelector(".panel");
+    const status = document.getElementById("status");
+
+    panel.classList.add("glitch");
+
+    if (status) {
+        status.innerHTML = `
+            <span class="glitchtext">ERROR · SIGNAL DISTORTION</span><br>
+            ${message}<br>
+            <span class="glitchtext">THANK YOU · HELP ME · THANK YOU · HELP ME</span>
+        `;
+    }
+
+    setTimeout(() => panel.classList.remove("glitch"), 1500);
 }
-function messageAfterLevel(msg) {
-    shell(`<div class="center">${header()}<h2 class="title">Transmission received</h2><p class="bodycopy">${msg}</p><div class="actions">${btn("Open evidence", "startLevel()")}</div></div>`);
+
+function showStageMessage(message) {
+    showScreen(`
+        <div class="center">
+            ${progressHeader()}
+            <h2 class="title">Transmission received</h2>
+            <p class="bodycopy">${message}</p>
+            <div class="actions">${button("Open evidence", "openCurrentStage()")}</div>
+        </div>
+    `);
 }
-// Evidence archive and the clue-collection modal.
-function renderEvidence() {
-    const d = current().levels[1];
-    shell(`<div>${header()}<h2 class="title">Evidence archive</h2><button class="casefile" onclick="openEvidenceDoc()"><small>CASE DOCUMENT · SEALED</small><strong>Witness correspondence</strong><span class="mono">Click to open file</span></button><div id="status" class="status"></div></div>`);
+
+function showEvidence() {
+    showScreen(`
+        <div>
+            ${progressHeader()}
+            <h2 class="title">Evidence archive</h2>
+            <button class="casefile" onclick="openEvidenceDocument()">
+                <small>CASE DOCUMENT · SEALED</small>
+                <strong>Witness correspondence</strong>
+                <span class="mono">Click to open file</span>
+            </button>
+            <div id="status" class="status"></div>
+        </div>
+    `);
 }
-function openEvidenceDoc() {
-    const d = current().levels[1];
-    showModal(`<div class="eyebrow">Recovered correspondence · exhibit 01</div><article class="paper"><div class="paperhead">PRIVATE CORRESPONDENCE · UNDATED</div>${d.letter1.replace("<clue>", "<span class=\"clue\" onclick=\"collectEvidence()\">").replace("</clue>", "</span>")}</article><div class="evidence" id="collected"><b>COLLECTED EVIDENCE</b><span id="evidenceText">Tap the underlined passage to collect it.</span></div><div class="rule"></div><article class="paper"><div class="paperhead">PRIVATE CORRESPONDENCE · EXHIBIT 02</div>${d.letter2}</article><div class="actions">${btn("Review both letters", "askEvidence()")}</div>`);
+
+function openEvidenceDocument() {
+    const evidence = currentCase().levels[1];
+    const firstLetter = evidence.letter1
+        .replace("<clue>", '<span class="clue" onclick="collectClue()">')
+        .replace("</clue>", "</span>");
+
+    showModal(`
+        <div class="eyebrow">Recovered correspondence · exhibit 01</div>
+        <article class="paper">
+            <div class="paperhead">PRIVATE CORRESPONDENCE · UNDATED</div>
+            ${firstLetter}
+        </article>
+        <div class="evidence" id="collected">
+            <b>COLLECTED EVIDENCE</b>
+            <span id="evidenceText">Tap the underlined passage to collect it.</span>
+        </div>
+        <div class="rule"></div>
+        <article class="paper">
+            <div class="paperhead">PRIVATE CORRESPONDENCE · EXHIBIT 02</div>
+            ${evidence.letter2}
+        </article>
+        <div class="actions">${button("Review both letters", "reviewEvidence()")}</div>
+    `);
 }
-function collectEvidence() {
-    evidenceFound = true;
-    document.getElementById("evidenceText").textContent = "i feel like someone's trying to take over everything";
+
+function collectClue() {
+    game.clueFound = true;
+    document.getElementById("evidenceText").textContent =
+        "i feel like someone's trying to take over everything";
     document.querySelector(".clue").classList.add("collected");
 }
-function askEvidence() {
-    const d = current().levels[1];
-    if (!evidenceFound) {
-        document.getElementById("evidenceText").textContent = "The underlined evidence has not been collected yet.";
+
+function reviewEvidence() {
+    if (!game.clueFound) {
+        document.getElementById("evidenceText").textContent =
+            "The underlined evidence has not been collected yet.";
         return;
     }
+
     closeModal();
-    if (d.kind === "text")
-        renderEvidenceTextQuestion();
-    else
-        renderEvidenceChoiceQuestion();
+
+    if (currentCase().levels[1].kind === "text") {
+        showEvidenceTextQuestion();
+    } else {
+        showEvidenceChoiceQuestion();
+    }
 }
-function renderEvidenceTextQuestion() {
-    const d = current().levels[1];
-    shell(`<div>${header()}<h2 class="title">Who do you think is unknown 1 and who is unknown 2?</h2><div class="paper" style="font-size:16px;margin-bottom:16px"><b>UNKNOWN 1</b><br>${d.letter1.replace(/<[^>]*>/g, "")}<hr><b>UNKNOWN 2</b><br>${d.letter2}</div><p class="hint">Hint: ${d.hint}</p><input id="answer" class="field" placeholder="Unknown 1 is... Unknown 2 is..."><div class="actions">${btn("Submit theory", "checkEvidenceText()")}</div><div id="status" class="status"></div></div>`);
+
+function evidenceLetters() {
+    const evidence = currentCase().levels[1];
+
+    return `
+        <div class="paper" style="font-size:16px;margin-bottom:16px">
+            <b>UNKNOWN 1</b><br>
+            ${evidence.letter1.replace(/<[^>]*>/g, "")}
+            <hr>
+            <b>UNKNOWN 2</b><br>
+            ${evidence.letter2}
+        </div>
+    `;
 }
-function checkEvidenceText() {
-    const v = document.getElementById("answer").value.toLowerCase();
-    const isK = selected[catIndex] === "kpop";
-    const a = isK ? ["unknown idol", "idol", "kpop idol"] : ["unknown actor", "actor"];
-    const b = isK ? ["ceo", "entertainment", "boss", "kpop ceo", "kq", "kim kyu-wook"] : ["ceo", "entertainment company", "boss", "domundi"];
-    if (a.some(x => v.includes(x)) && b.some(x => v.includes(x))) {
-        level = 2;
-        messageAfterLevel("Your theory has been recorded. The visual evidence is ready.");
+
+function showEvidenceTextQuestion() {
+    const evidence = currentCase().levels[1];
+
+    showScreen(`
+        <div>
+            ${progressHeader()}
+            <h2 class="title">Who do you think is unknown 1 and who is unknown 2?</h2>
+            ${evidenceLetters()}
+            <p class="hint">Hint: ${evidence.hint}</p>
+            <input id="answer" class="field" placeholder="Unknown 1 is... Unknown 2 is...">
+            <div class="actions">${button("Submit theory", "checkEvidenceTheory()")}</div>
+            <div id="status" class="status"></div>
+        </div>
+    `);
+}
+
+function checkEvidenceTheory() {
+    const answer = document.getElementById("answer").value.toLowerCase();
+    const isKpop = game.selectedCases[game.caseIndex] === "kpop";
+
+    const firstPerson = isKpop
+        ? ["unknown idol", "idol", "kpop idol"]
+        : ["unknown actor", "actor"];
+
+    const secondPerson = isKpop
+        ? ["ceo", "entertainment", "boss", "kpop ceo", "kq", "kim kyu-wook"]
+        : ["ceo", "entertainment company", "boss", "domundi"];
+
+    const gotFirst = firstPerson.some(word => answer.includes(word));
+    const gotSecond = secondPerson.some(word => answer.includes(word));
+
+    if (gotFirst && gotSecond) {
+        game.stage = 2;
+        showStageMessage("Your theory has been recorded. The visual evidence is ready.");
         return;
     }
-    attempts++;
-    if (attempts < 2) {
-        document.getElementById("status").textContent = "That theory does not fit the evidence. You have one more attempt.";
-    }
-    else {
-        attempts = 0;
-        level = 2;
-        messageAfterLevel("there's still more evidence to look at.");
-    }
-}
-function renderEvidenceChoiceQuestion() {
-    const d = current().levels[1];
-    shell(`<div>${header()}<h2 class="title">Who do you think is unknown 1 and who is unknown 2?</h2><div class="paper" style="font-size:15px;margin-bottom:16px"><b>UNKNOWN 1</b><br>${d.letter1.replace(/<[^>]*>/g, "")}<hr><b>UNKNOWN 2</b><br>${d.letter2}</div><p class="hint">Hint: ${d.hint}</p><div class="choices">${["Unknown 1 is an anime character and unknown 2 is the studio / author.", "Unknown 1 is a fan and unknown 2 is a villain.", "Unknown 1 is an anomaly and unknown 2 is a character.", "Unknown 1 is a voice actor and unknown 2 is a fan."].map((x, i) => `<button class="choice" onclick="checkEvidenceChoice(${i})">${x}</button>`).join("")}</div><div id="status" class="status"></div></div>`);
-}
-function checkEvidenceChoice(i) {
-    if (i === 0) {
-        level = 2;
-        messageAfterLevel("Your theory has been recorded. The visual evidence is ready.");
+
+    game.attempts++;
+
+    if (game.attempts < 2) {
+        document.getElementById("status").textContent =
+            "That theory does not fit the evidence. You have one more attempt.";
         return;
     }
-    attempts++;
-    if (attempts < 2)
-        document.getElementById("status").textContent = "That theory does not fit the evidence. You have one more attempt.";
-    else {
-        attempts = 0;
-        level = 2;
-        messageAfterLevel("there's still more evidence to look at.");
-    }
+
+    game.attempts = 0;
+    game.stage = 2;
+    showStageMessage("there's still more evidence to look at.");
 }
-// Visual identification uses the image files in the images folder.
-function renderPhoto() {
-    const prefix = current().photoPrefix;
-    shell(`<div>${header()}<h2 class="title">Which appears to be the anomaly?</h2><p class="bodycopy">Study both records carefully. Select the image you believe is the anomaly.</p><div class="photo-grid">${["A", "B"].map(letter => `<div class="photo-card"><div class="mono">IMAGE ${letter}</div><img src="images/${prefix}-${letter.toLowerCase()}.jpg" alt="Evidence image ${letter}" onerror="this.style.opacity='.18';this.alt='Add image file: ${prefix}-${letter.toLowerCase()}.jpg'"><button onclick="photoAnswer('${letter}')">SELECT ${letter}</button></div>`).join("")}</div><div id="status" class="status"></div></div>`);
+
+function showEvidenceChoiceQuestion() {
+    const choices = [
+        "Unknown 1 is an anime character and unknown 2 is the studio / author.",
+        "Unknown 1 is a fan and unknown 2 is a villain.",
+        "Unknown 1 is an anomaly and unknown 2 is a character.",
+        "Unknown 1 is a voice actor and unknown 2 is a fan."
+    ];
+
+    showScreen(`
+        <div>
+            ${progressHeader()}
+            <h2 class="title">Who do you think is unknown 1 and who is unknown 2?</h2>
+            ${evidenceLetters()}
+            <p class="hint">Hint: ${currentCase().levels[1].hint}</p>
+            <div class="choices">
+                ${choices.map((choice, index) => `
+                    <button class="choice" onclick="checkEvidenceChoice(${index})">${choice}</button>
+                `).join("")}
+            </div>
+            <div id="status" class="status"></div>
+        </div>
+    `);
 }
-function photoAnswer(letter) {
-    if (letter === current().photoCorrect) {
-        level = 3;
-        messageAfterLevel("ORIGINAL: Thank you. I knew someone would notice. Please keep going.");
+
+function checkEvidenceChoice(index) {
+    if (index === 0) {
+        game.stage = 2;
+        showStageMessage("Your theory has been recorded. The visual evidence is ready.");
         return;
     }
-    attempts++;
-    let p = document.querySelector(".panel");
-    p.classList.add("glitch");
-    document.getElementById("status").innerHTML = `<span class="glitchtext">ERROR · ANOMALY DETECTED</span><br><span class="glitchtext">THANK YOU FOR FINDING ME</span><br>ORIGINAL: Please help me. That is not me.<br>${attempts < 2 ? "You have one more chance." : "The signal has collapsed. The case will continue."}`;
-    setTimeout(() => p.classList.remove("glitch"), 1500);
-    if (attempts >= 2) {
-        attempts = 0;
+
+    game.attempts++;
+
+    if (game.attempts < 2) {
+        document.getElementById("status").textContent =
+            "That theory does not fit the evidence. You have one more attempt.";
+        return;
+    }
+
+    game.attempts = 0;
+    game.stage = 2;
+    showStageMessage("there's still more evidence to look at.");
+}
+
+function showPhotoQuestion() {
+    const prefix = currentCase().photoPrefix;
+    const images = ["A", "B"].map(letter => `
+        <div class="photo-card">
+            <div class="mono">IMAGE ${letter}</div>
+            <img src="images/${prefix}-${letter.toLowerCase()}.jpg"
+                 alt="Evidence image ${letter}"
+                 onerror="this.style.opacity='.18';this.alt='Add image file: ${prefix}-${letter.toLowerCase()}.jpg'">
+            <button onclick="checkPhoto('${letter}')">SELECT ${letter}</button>
+        </div>
+    `).join("");
+
+    showScreen(`
+        <div>
+            ${progressHeader()}
+            <h2 class="title">Which appears to be the anomaly?</h2>
+            <p class="bodycopy">Study both records carefully. Select the image you believe is the anomaly.</p>
+            <div class="photo-grid">${images}</div>
+            <div id="status" class="status"></div>
+        </div>
+    `);
+}
+
+function checkPhoto(letter) {
+    if (letter === currentCase().photoCorrect) {
+        game.stage = 3;
+        showStageMessage("ORIGINAL: Thank you. I knew someone would notice. Please keep going.");
+        return;
+    }
+
+    game.attempts++;
+    const panel = document.querySelector(".panel");
+    panel.classList.add("glitch");
+
+    document.getElementById("status").innerHTML = `
+        <span class="glitchtext">ERROR · ANOMALY DETECTED</span><br>
+        <span class="glitchtext">THANK YOU FOR FINDING ME</span><br>
+        ORIGINAL: Please help me. That is not me.<br>
+        ${game.attempts < 2 ? "You have one more chance." : "The signal has collapsed. The case will continue."}
+    `;
+
+    setTimeout(() => panel.classList.remove("glitch"), 1500);
+
+    if (game.attempts >= 2) {
+        game.attempts = 0;
         setTimeout(() => {
-            level = 3;
-            messageAfterLevel("The image record is corrupted. There is still more to investigate.");
+            game.stage = 3;
+            showStageMessage("The image record is corrupted. There is still more to investigate.");
         }, 1800);
     }
 }
-// Final reports are presented as a recovered social feed.
-function renderStory() {
-    const d = current().levels[3].posts[storyIndex];
-    if (!d) {
+
+function showSocialFeed() {
+    const post = game.posts[game.postIndex];
+
+    if (!post) {
         finishCategory();
         return;
     }
-    let content = `<div>${header()}<h2 class="title">Recovered social feed</h2>`;
-    if (d.by || d.text)
-        content += `<div class="tweet"><div class="handle">${d.by || "@unknown_user"}</div><p>${d.text || ""}</p>${(d.comments || []).map(c => `<div class="comment">${c}</div>`).join("")}</div>`;
-    if (d.question) {
-        content += `<h3 class="title" style="font-size:27px">${d.question}</h3>`;
-        if (d.options)
-            content += `<div class="choices">${d.options.map((o, i) => `<button class="choice" onclick="storyAnswer(${i})">${String.fromCharCode(65 + i)}. ${o}</button>`).join("")}</div>`;
-        else
-            content += `<input id="answer" class="field" placeholder="Type your answer"><div class="actions">${btn("Submit", "storyTextAnswer()")}</div>`;
+
+    let content = `
+        <div>
+            ${progressHeader()}
+            <h2 class="title">Recovered social feed</h2>
+    `;
+
+    if (post.by || post.text) {
+        content += `
+            <div class="tweet">
+                <div class="handle">${post.by || "@unknown_user"}</div>
+                <p>${post.text || ""}</p>
+                ${(post.comments || []).map(comment => `<div class="comment">${comment}</div>`).join("")}
+            </div>
+        `;
     }
-    else
-        content += `<div class="actions">${btn("Continue", "nextStory()")}</div>`;
-    content += `<div id="status" class="status"></div></div>`;
-    shell(content);
-}
-function storyAnswer(i) {
-    const d = current().levels[3].posts[storyIndex];
-    if (i === d.correct) {
-        if (d.explain)
-            document.getElementById("status").textContent = d.explain;
-        nextStory();
+
+    if (post.question) {
+        content += `<h3 class="title" style="font-size:27px">${post.question}</h3>`;
+
+        if (post.options) {
+            content += `
+                <div class="choices">
+                    ${post.options.map((option, index) => `
+                        <button class="choice" onclick="checkPostAnswer(${index})">
+                            ${String.fromCharCode(65 + index)}. ${option}
+                        </button>
+                    `).join("")}
+                </div>
+            `;
+        } else {
+            content += `
+                <input id="answer" class="field" placeholder="Type your answer">
+                <div class="actions">${button("Submit", "submitPostAnswer()")}</div>
+            `;
+        }
+    } else {
+        content += `<div class="actions">${button("Continue", "nextPost()")}</div>`;
     }
-    else
-        wrongGlitch("The post is breaking apart. The original is trying to reach you.");
+
+    content += '<div id="status" class="status"></div></div>';
+    showScreen(content);
 }
-function storyTextAnswer() {
-    const d = current().levels[3].posts[storyIndex];
-    const v = document.getElementById("answer").value.toLowerCase();
-    if ((d.triggers || []).some(x => v.includes(x))) {
-        nextStory();
+
+function checkPostAnswer(index) {
+    const post = game.posts[game.postIndex];
+
+    if (index !== post.correct) {
+        showGlitch("The post is breaking apart. The original is trying to reach you.");
         return;
     }
-    attempts++;
-    if (attempts < 2)
-        document.getElementById("status").textContent = "Incorrect. Check the clues and try once more.";
-    else {
-        attempts = 0;
-        nextStory();
+
+    if (post.explain) {
+        const status = document.getElementById("status");
+        status.textContent = post.explain;
     }
+
+    nextPost();
 }
-function nextStory() {
-    const d = current().levels[3].posts[storyIndex];
-    if (d.next) {
-        current().levels[3].posts.splice(storyIndex + 1, 0, d.next);
+
+function submitPostAnswer() {
+    const post = game.posts[game.postIndex];
+    const answer = document.getElementById("answer").value.toLowerCase();
+    const accepted = (post.triggers || []).some(word => answer.includes(word));
+
+    if (accepted) {
+        nextPost();
+        return;
     }
-    storyIndex++;
-    renderStory();
+
+    game.attempts++;
+
+    if (game.attempts < 2) {
+        document.getElementById("status").textContent =
+            "Incorrect. Check the clues and try once more.";
+        return;
+    }
+
+    game.attempts = 0;
+    nextPost();
 }
+
+function nextPost() {
+    const post = game.posts[game.postIndex];
+
+    if (post.next) {
+        game.posts.splice(game.postIndex + 1, 0, post.next);
+    }
+
+    game.postIndex++;
+    showSocialFeed();
+}
+
 function finishCategory() {
-    shell(`<div class="center">${header()}<div class="eyebrow">Incoming message · ${current().company}</div><h2 class="title">The originals are safe</h2><p class="bodycopy">thank you so much. All of the clones disappeared. How could i repay you??</p><input id="answer" class="field" placeholder="Your answer"><div class="actions">${btn("Send response", "completeCategory()")}</div></div>`);
+    showScreen(`
+        <div class="center">
+            ${progressHeader()}
+            <div class="eyebrow">Incoming message · ${currentCase().company}</div>
+            <h2 class="title">The originals are safe</h2>
+            <p class="bodycopy">thank you so much. All of the clones disappeared. How could i repay you??</p>
+            <input id="answer" class="field" placeholder="Your answer">
+            <div class="actions">${button("Send response", "completeCategory()")}</div>
+        </div>
+    `);
 }
-// Close the current case or move on to the next selected category.
+
 function completeCategory() {
-    catIndex++;
-    level = 0;
-    qIndex = 0;
-    attempts = 0;
-    evidenceFound = false;
-    if (catIndex < selected.length) {
-        introStory();
+    game.caseIndex++;
+    game.stage = 0;
+    game.questionIndex = 0;
+    game.attempts = 0;
+    game.clueFound = false;
+    game.postIndex = 0;
+    game.posts = [];
+
+    if (game.caseIndex < game.selectedCases.length) {
+        showCaseIntro();
         return;
     }
-    shell(`<div class="center"><div class="eyebrow">Case files closed</div><h2 class="title">Investigation complete</h2><p class="ending">The originals have been preserved.<br>For now.</p><div class="actions">${btn("Return to case selection", "chooseCategories()")}</div></div>`);
-    selected = [];
+
+    game.selectedCases = [];
+
+    showScreen(`
+        <div class="center">
+            <div class="eyebrow">Case files closed</div>
+            <h2 class="title">Investigation complete</h2>
+            <p class="ending">The originals have been preserved.<br>For now.</p>
+            <div class="actions">${button("Return to case selection", "chooseCategories()")}</div>
+        </div>
+    `);
 }
-// Small modal helpers shared by the evidence screens.
-function showModal(html) {
-    document.getElementById("modalContent").innerHTML = html;
-    document.getElementById("modal").classList.add("show");
+
+function showModal(content) {
+    modalContent.innerHTML = content;
+    modal.classList.add("show");
 }
+
 function closeModal() {
-    document.getElementById("modal").classList.remove("show");
+    modal.classList.remove("show");
 }
-intro();
+
+startGame();
+
 </script></body></html>
