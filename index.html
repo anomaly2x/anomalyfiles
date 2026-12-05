@@ -276,7 +276,7 @@ body {
   content: 'CASE 03  /  CLASSIFIED';
   position: absolute;
   right: -28px;
-  top: 23px;
+  top: 23px;  
   transform: rotate(35deg);
   padding: 6px 36px;
   border: 1px solid #a52b3d66;
@@ -974,7 +974,7 @@ function quizAnswer(i) {
     wrongGlitch('That answer was not accepted. The signal is unstable.');
   }
 }
-ffunction mascotAnswer() {
+function mascotAnswer() {
   const v = document.getElementById('answer').value.trim().toLowerCase();
 
   if (!v || ['n/a', 'idk', 'i dont know', "i don't know"].includes(v)) {
